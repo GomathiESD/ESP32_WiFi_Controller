@@ -37,3 +37,4 @@ Read more about using header files in official GCC documentation:
 https://gcc.gnu.org/onlinedocs/cpp/Header-Files.html
 
 Project Status: Initial version completed.
+Development branch: documentation-update
