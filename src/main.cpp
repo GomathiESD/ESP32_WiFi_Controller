@@ -3,23 +3,17 @@
  * @file main.cpp
  * @brief ESP32 Wi-Fi Audio Control System.
  *
- * @details
- * ESP32 operates as a Wi-Fi Access Point and HTTP server.
- *
- * Endpoints:
- * "/"       - Server status
- * "/status" - System status and last command
- * "/control" - Media command processing
+ * Features:
+ * - Wi-Fi Access Point
+ * - HTTP Web Server
+ * - Media Controller using OOP
+ * - FIFO Command Queue
+ * - LIFO Command History Stack
  *
  * Supported commands:
  * Play, Pause, Next, Previous
  *
- * Concepts demonstrated:
- * 1. Classes and Objects
- * 2. Encapsulation
- * 3. Queue (FIFO)
- *
- * @version 3.0
+ * @version 4.0
  * @date December 2026
  */
 
@@ -51,7 +45,6 @@ private:
 
 public:
 
-    // Validate media commands
     bool isValidCommand(String action) {
 
         return (
@@ -62,24 +55,19 @@ public:
         );
     }
 
-    // Store accepted command
     void setCommand(String action) {
 
         lastCommand = action;
     }
 
-    // Return latest command
     String getLastCommand() {
 
         return lastCommand;
     }
 };
 
-// Create MediaController object
-MediaController media;
-
 // ==================================================
-// 4. COMMAND QUEUE CLASS (FIFO DATA STRUCTURE)
+// 4. COMMAND QUEUE (FIFO)
 // ==================================================
 
 class CommandQueue {
@@ -96,7 +84,6 @@ private:
 
 public:
 
-    // Add command to queue
     bool enqueue(String command) {
 
         if (isFull()) {
@@ -112,7 +99,6 @@ public:
         return true;
     }
 
-    // Remove oldest command
     bool dequeue(String &command) {
 
         if (isEmpty()) {
@@ -128,30 +114,92 @@ public:
         return true;
     }
 
-    // Check whether queue is empty
     bool isEmpty() {
 
         return count == 0;
     }
 
-    // Check whether queue is full
     bool isFull() {
 
         return count == MAX_SIZE;
     }
 
-    // Return number of queued commands
     int size() {
 
         return count;
     }
 };
 
-// Create CommandQueue object
-CommandQueue commandQueue;
+// ==================================================
+// 5. COMMAND HISTORY STACK (LIFO)
+// ==================================================
+
+class CommandStack {
+
+private:
+
+    static const int MAX_SIZE = 10;
+
+    String history[MAX_SIZE];
+
+    int top = -1;
+
+public:
+
+    bool push(String command) {
+
+        if (isFull()) {
+            return false;
+        }
+
+        history[++top] = command;
+
+        return true;
+    }
+
+    bool pop(String &command) {
+
+        if (isEmpty()) {
+            return false;
+        }
+
+        command = history[top--];
+
+        return true;
+    }
+
+    String peek() {
+
+        if (isEmpty()) {
+            return "EMPTY";
+        }
+
+        return history[top];
+    }
+
+    bool isEmpty() {
+
+        return top == -1;
+    }
+
+    bool isFull() {
+
+        return top == MAX_SIZE - 1;
+    }
+};
 
 // ==================================================
-// 5. ROOT ENDPOINT
+// 6. CREATE OBJECTS
+// ==================================================
+
+MediaController media;
+
+CommandQueue commandQueue;
+
+CommandStack commandHistory;
+
+// ==================================================
+// 7. ROOT ENDPOINT
 // ==================================================
 
 void handleRoot() {
@@ -164,7 +212,7 @@ void handleRoot() {
 }
 
 // ==================================================
-// 6. STATUS ENDPOINT
+// 8. STATUS ENDPOINT
 // ==================================================
 
 void handleStatus() {
@@ -181,7 +229,7 @@ void handleStatus() {
 }
 
 // ==================================================
-// 7. CONTROL ENDPOINT
+// 9. CONTROL ENDPOINT
 // ==================================================
 
 void handleControl() {
@@ -215,7 +263,7 @@ void handleControl() {
         return;
     }
 
-    // Add command to queue
+    // Add command to FIFO queue
     if (!commandQueue.enqueue(action)) {
 
         server.send(
@@ -235,10 +283,20 @@ void handleControl() {
 
     if (commandQueue.dequeue(queuedCommand)) {
 
+        // Update current command
         media.setCommand(queuedCommand);
+
+        // Store command in LIFO history stack
+        if (!commandHistory.push(queuedCommand)) {
+
+            Serial.println("Command history stack full");
+        }
 
         Serial.print("Processed command: ");
         Serial.println(media.getLastCommand());
+
+        Serial.print("Latest history command: ");
+        Serial.println(commandHistory.peek());
     }
 
     // Send successful response
@@ -251,7 +309,7 @@ void handleControl() {
 }
 
 // ==================================================
-// 8. SETUP FUNCTION
+// 10. SYSTEM INITIALIZATION
 // ==================================================
 
 void setup() {
@@ -286,14 +344,15 @@ void setup() {
     Serial.println("Media Controller initialized");
 
     Serial.println("Command Queue initialized");
+
+    Serial.println("Command History Stack initialized");
 }
 
 // ==================================================
-// 9. MAIN LOOP
+// 11. MAIN EXECUTION LOOP
 // ==================================================
 
 void loop() {
 
-    // Handle incoming HTTP requests
     server.handleClient();
 }
